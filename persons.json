@@ -1,0 +1,38 @@
+[
+  {
+    "name": "Mohan",
+    "contact_no": "9847110101",
+    "occupation_status": "Retired",
+    "work_category": "Officer",
+    "govt_id": {
+      "Aadhar_id": "4711010198"
+    }
+  },
+  {
+    "name": "Jyothi Kumar",
+    "contact_no": "9847110707",
+    "occupation_status": "Working",
+    "work_category": "Private",
+    "govt_id": {
+      "Aadhar_id": "4711070798"
+    }
+  },
+  {
+    "name": "Boniface",
+    "contact_no": "9847121313",
+    "occupation_status": "Retired",
+    "work_category": "Public",
+    "govt_id": {
+      "Aadhar_id": "4712131398"
+    }
+  },
+  {
+    "name": "Ravi Shanker",
+    "contact_no": "9847121919",
+    "occupation_status": "Working",
+    "work_category": "Public",
+    "govt_id": {
+      "Aadhar_id": "4712191998"
+    }
+  }
+]

@@ -1,0 +1,114 @@
+[
+  {
+    "apartment_no": "PT_16C",
+    "tower": "Pine Tree",
+    "owner": {
+      "name": "Mohan",
+      "contact_no": "9847110101",
+      "occupation_status": "Retired",
+      "work_category": "Officer",
+      "govt_id": {
+        "Aadhar_id": "4711010198"
+      }
+    },
+    "family_members": [
+      {
+        "person": {
+          "name": "Mohan",
+          "contact_no": "9847110101",
+          "occupation_status": "Retired",
+          "work_category": "Officer",
+          "govt_id": {
+            "Aadhar_id": "4711010198"
+          }
+        },
+        "relation": "Owner"
+      }
+    ],
+    "tenants": []
+  },
+  {
+    "apartment_no": "PT_04A",
+    "tower": "Pine Tree",
+    "owner": {
+      "name": "Jyothi Kumar",
+      "contact_no": "9847110707",
+      "occupation_status": "Working",
+      "work_category": "Private",
+      "govt_id": {
+        "Aadhar_id": "4711070798"
+      }
+    },
+    "family_members": [
+      {
+        "person": {
+          "name": "Jyothi Kumar",
+          "contact_no": "9847110707",
+          "occupation_status": "Working",
+          "work_category": "Private",
+          "govt_id": {
+            "Aadhar_id": "4711070798"
+          }
+        },
+        "relation": "Owner"
+      }
+    ],
+    "tenants": []
+  },
+  {
+    "apartment_no": "OL_10B",
+    "tower": "Oak Leaf",
+    "owner": {
+      "name": "Boniface",
+      "contact_no": "9847121313",
+      "occupation_status": "Retired",
+      "work_category": "Public",
+      "govt_id": {
+        "Aadhar_id": "4712131398"
+      }
+    },
+    "family_members": [
+      {
+        "person": {
+          "name": "Boniface",
+          "contact_no": "9847121313",
+          "occupation_status": "Retired",
+          "work_category": "Public",
+          "govt_id": {
+            "Aadhar_id": "4712131398"
+          }
+        },
+        "relation": "Owner"
+      }
+    ],
+    "tenants": []
+  },
+  {
+    "apartment_no": "ML_5B",
+    "tower": "Mapple Leaf",
+    "owner": {
+      "name": "Ravi Shanker",
+      "contact_no": "9847121919",
+      "occupation_status": "Working",
+      "work_category": "Public",
+      "govt_id": {
+        "Aadhar_id": "4712191998"
+      }
+    },
+    "family_members": [
+      {
+        "person": {
+          "name": "Ravi Shanker",
+          "contact_no": "9847121919",
+          "occupation_status": "Working",
+          "work_category": "Public",
+          "govt_id": {
+            "Aadhar_id": "4712191998"
+          }
+        },
+        "relation": "Owner"
+      }
+    ],
+    "tenants": []
+  }
+]
