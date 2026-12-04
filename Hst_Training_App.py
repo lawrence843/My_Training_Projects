@@ -37,7 +37,7 @@ CREATE TABLE IF NOT EXISTS apartments (
     tower TEXT NOT NULL,
     tower_key TEXT NOT NULL,
     owner_person_id INTEGER REFERENCES people(id),
-    UNIQUE (apartment_key, tower_key)
+    UNIQUE (tower_key, apartment_key)
 );
 
 CREATE TABLE IF NOT EXISTS family_members (
@@ -45,7 +45,7 @@ CREATE TABLE IF NOT EXISTS family_members (
     apartment_id INTEGER NOT NULL REFERENCES apartments(id) ON DELETE CASCADE,
     person_id INTEGER NOT NULL REFERENCES people(id),
     relation TEXT NOT NULL,
-    UNIQUE(apartment_id, person_id)
+    UNIQUE (apartment_id, person_id)
 );
 
 CREATE TABLE IF NOT EXISTS tenancies (
@@ -79,9 +79,9 @@ class Person:
 @contextmanager
 def open_database(database_file: Path) -> Iterator[sqlite3.Connection]:
     connection = sqlite3.connect(database_file)
-    connection.row_factory = sqlite3.Row
-    connection.execute("PRAGMA foreign_key = ON")
     try:
+        connection.row_factory = sqlite3.Row
+        connection.execute("PRAGMA foreign_keys = ON")
         yield connection
     finally:
         connection.close()
@@ -90,7 +90,7 @@ def open_database(database_file: Path) -> Iterator[sqlite3.Connection]:
 def validate_text(value: str, field_name: str) -> str:
     cleaned = " ".join(value.split())
     if not cleaned:
-        raise ValueError (f"{field_name} cannot be empty.")
+        raise ValueError(f"{field_name} cannot be empty.")
     return cleaned
 
 
@@ -138,8 +138,8 @@ def get_or_create_person(connection: sqlite3.Connection, person: Person) -> int:
     name_key = normalize_key(person.name)
     contact_key = normalize_contact(person.contact_no)
     row = connection.execute(
-        "SELECT id FROM people WHERE name_key = ? AND contact_key =?",
-        (name_key, contact_key),        
+        "SELECT id FROM people WHERE name_key = ? AND contact_key = ?",
+        (name_key, contact_key),
     ).fetchone()
     if row is not None:
         return int(row["id"])
@@ -148,7 +148,7 @@ def get_or_create_person(connection: sqlite3.Connection, person: Person) -> int:
         """
         INSERT INTO people (
             name, name_key, contact_no, contact_key, occupation_status, work_category
-        ) VALUES (?,?,?,?,?,?)
+        ) VALUES (?, ?, ?, ?, ?, ?)
         """,
         (
             person.name,
@@ -174,7 +174,6 @@ def load_legacy_records(file_path: Path) -> list[dict[str, Any]] | None:
     return data
 
 
-
 def initialize_database(database_file: Path, legacy_directory: Path) -> bool:
     database_file.parent.mkdir(parents=True, exist_ok=True)
     with open_database(database_file) as connection:
@@ -185,7 +184,7 @@ def initialize_database(database_file: Path, legacy_directory: Path) -> bool:
         ).fetchone():
             return imported_legacy_data
 
-        people_records = load_legacy_records(legacy_directory / "person.json")
+        people_records = load_legacy_records(legacy_directory / "persons.json")
         apartment_records = load_legacy_records(legacy_directory / "apartments.json")
         if people_records is None and apartment_records is None:
             return imported_legacy_data
@@ -195,19 +194,21 @@ def initialize_database(database_file: Path, legacy_directory: Path) -> bool:
         ).fetchone()[0]
         if existing_records:
             raise ValueError(
-                "Legacy JSON files were found, but SQLite database already has records. "
+                "Legacy JSON files were found, but the SQLite database already has records. "
                 "Import them separately to avoid duplicate or conflicting data."
             )
 
         with connection:
             for record in people_records or []:
-                get_or_create_person(connection, person_from_record(record, "person.json"))
+                get_or_create_person(connection, person_from_record(record, "persons.json"))
 
             for apartment_record in apartment_records or []:
                 try:
-                    apartment_no = validate_text(str(apartment_record["apartment_no"]), "Apartment number")
+                    apartment_no = validate_text(
+                        str(apartment_record["apartment_no"]), "Apartment number"
+                    )
                     tower = validate_text(str(apartment_record["tower"]), "Tower")
-                except(KeyError, ValueError, TypeError) as exc:
+                except (KeyError, TypeError, ValueError) as exc:
                     raise ValueError(f"Invalid apartment record in apartments.json: {exc}") from exc
 
                 owner_record = apartment_record.get("owner")
@@ -215,15 +216,18 @@ def initialize_database(database_file: Path, legacy_directory: Path) -> bool:
                     owner_id = None
                 elif isinstance(owner_record, dict):
                     owner_id = get_or_create_person(
-                        connection, person_from_record(owner_record, "apartments.json owner"),
+                        connection,
+                        person_from_record(owner_record, "apartments.json owner"),
                     )
                 else:
-                    raise ValueError(f"Invalid owner record for apartment {tower} {apartment_no}.")
-
+                    raise ValueError(
+                        f"Invalid owner record for apartment {tower} {apartment_no}."
+                    )
                 cursor = connection.execute(
                     """
                     INSERT INTO apartments (
-                        apartment_no, apartment_key, tower, tower_key, owner_person_id) VALUES (?,?,?,?,?)
+                        apartment_no, apartment_key, tower, tower_key, owner_person_id
+                    ) VALUES (?, ?, ?, ?, ?)
                     """,
                     (
                         apartment_no,
@@ -231,48 +235,52 @@ def initialize_database(database_file: Path, legacy_directory: Path) -> bool:
                         tower,
                         normalize_key(tower),
                         owner_id,
-                    )
+                    ),
                 )
                 apartment_id = int(cursor.lastrowid)
 
                 family_members = apartment_record.get("family_members", [])
                 tenants = apartment_record.get("tenants", [])
                 if not isinstance(family_members, list) or not isinstance(tenants, list):
-                    raise ValueError(f"Invalid residents list for apartment {tower} {apartment_no}")
+                    raise ValueError(
+                        f"Invalid resident lists for apartment {tower} {apartment_no}."
+                    )
 
                 for member in family_members:
-                    if not isinstance(member, dict) or isinstance(member.get("person"), dict):
-                        raise ValueError(f"Invalid family member records for apartment {tower} {apartment_no}")
-
+                    if not isinstance(member, dict) or not isinstance(member.get("person"), dict):
+                        raise ValueError(
+                            f"Invalid family member record for apartment {tower} {apartment_no}."
+                        )
                     relation = validate_text(str(member.get("relation", "")), "Family relation")
-                    person = person_from_record(member["person"], "apartment.json family member")
+                    person = person_from_record(member["person"], "apartments.json family member")
                     person_id = get_or_create_person(connection, person)
                     if owner_id == person_id and normalize_key(relation) == "owner":
                         continue
-
                     connection.execute(
                         """
-                        INSERT INTO family_members (apartment_id, person_id, relation) VALUES (?,?,?)
+                        INSERT INTO family_members (apartment_id, person_id, relation)
+                        VALUES (?, ?, ?)
                         """,
                         (apartment_id, person_id, relation),
                     )
 
                 for tenant_record in tenants:
                     if not isinstance(tenant_record, dict):
-                        raise ValueError(f"Invalid tenant record for {tower} {apartment_no}.")
+                        raise ValueError(
+                            f"Invalid tenant record for apartment {tower} {apartment_no}."
+                        )
                     tenant = person_from_record(tenant_record, "apartments.json tenant")
                     person_id = get_or_create_person(connection, tenant)
-
                     connection.execute(
                         """
                         INSERT INTO tenancies (apartment_id, person_id, start_date, end_date)
-                        VALUES (?,?,NULL,NULL)
+                        VALUES (?, ?, NULL, NULL)
                         """,
                         (apartment_id, person_id),
                     )
 
             connection.execute(
-                "INSERT INTO app_metadata (key, value) VALUES (?,?)",
+                "INSERT INTO app_metadata (key, value) VALUES (?, ?)",
                 ("legacy_json_imported", date.today().isoformat()),
             )
         return True
@@ -286,24 +294,24 @@ def collect_person_input() -> Person:
         print("2. Not Working")
         print("3. Retired")
         print("4. House Wife")
-        print("5 Student")
+        print("5. Student")
         choice = input("Select occupation status (1-5): ").strip()
-        occupation_status = JOB_STATUS_TYPE.get(choice)
+        occupation_status = JOB_STATUS_TYPES.get(choice)
         if occupation_status is not None:
             break
-        print("Please choose a number from 1 to 5. ")
-    work_category = validate_text(input("Enter work category: "), "Work Category")
+        print("Please choose a number from 1 to 5.")
+    work_category = validate_text(input("Enter work category: "), "Work category")
     return Person(name, contact_no, occupation_status, work_category)
 
 
 def collect_tower_and_apartment() -> tuple[str, str]:
     tower = validate_text(input("Enter tower name: "), "Tower")
-    apartment_no = validate_text(input("Enter apartment number: "), "Apartment Number")
+    apartment_no = validate_text(input("Enter apartment number: "), "Apartment number")
     return tower, apartment_no
 
 
 def find_apartment(
-        connection: sqlite3.Connection, tower: str, apartment_no: str
+    connection: sqlite3.Connection, tower: str, apartment_no: str
 ) -> sqlite3.Row | None:
     return connection.execute(
         """
@@ -319,14 +327,14 @@ def select_apartment(connection: sqlite3.Connection) -> sqlite3.Row:
     tower, apartment_no = collect_tower_and_apartment()
     apartment = find_apartment(connection, tower, apartment_no)
     if apartment is None:
-        raise ValueError(f"No apartment {apartment_no} was found in {tower}. ")
+        raise ValueError(f"No apartment {apartment_no} was found in {tower}.")
     return apartment
 
 
 def add_apartment(connection: sqlite3.Connection) -> None:
     tower, apartment_no = collect_tower_and_apartment()
     if find_apartment(connection, tower, apartment_no) is not None:
-        raise ValueError(f"Apartment {apartment_no} already exists in {tower}. ")
+        raise ValueError(f"Apartment {apartment_no} already exists in {tower}.")
 
     while True:
         has_owner = input("Add the owner now? (y/n): ").strip().casefold()
@@ -336,14 +344,14 @@ def add_apartment(connection: sqlite3.Connection) -> None:
         if has_owner in {"n", "no"}:
             owner = None
             break
-        print("Please enter y or n: ")
+        print("Please enter y or n.")
     with connection:
         owner_id = get_or_create_person(connection, owner) if owner else None
         connection.execute(
             """
             INSERT INTO apartments (
                 apartment_no, apartment_key, tower, tower_key, owner_person_id
-            ) VALUES (?,?,?,?,?)
+            ) VALUES (?, ?, ?, ?, ?)
             """,
             (
                 apartment_no,
@@ -366,22 +374,22 @@ def add_family_member(connection: sqlite3.Connection) -> None:
             "SELECT 1 FROM family_members WHERE apartment_id = ? AND person_id = ?",
             (apartment["id"], person_id),
         ).fetchone():
-            raise ValueError("This person is already listed as Family member of that apartment")
+            raise ValueError("This person is already listed as a family member of that apartment.")
         connection.execute(
             """
-            INSERT INTO family_members (apartment_id, person_id, relation) 
-            VALUES (?,?,?)
+            INSERT INTO family_members (apartment_id, person_id, relation)
+            VALUES (?, ?, ?)
             """,
             (apartment["id"], person_id, relation),
         )
-    print(f"Family member added in {apartment['apartment_no']} of {apartment['tower']}")
+    print(f"Family member added to {apartment['apartment_no']} in {apartment['tower']}.")
 
 
 def add_tenant(connection: sqlite3.Connection) -> None:
     apartment = select_apartment(connection)
     person = collect_person_input()
     start_date = validate_date(
-        input(f"Tenancy start date (YYYY-MM-DD {date.today().isoformat()}): ").strip()
+        input(f"Tenancy start date (YYYY-MM-DD, default {date.today().isoformat()}): ").strip()
         or date.today().isoformat(),
         "Start date",
     )
@@ -394,7 +402,7 @@ def add_tenant(connection: sqlite3.Connection) -> None:
             """,
             (apartment["id"], person_id),
         ).fetchone():
-            raise ValueError(f"This person already has an active tenancy in that apartment.")
+            raise ValueError("This person already has an active tenancy in that apartment.")
         connection.execute(
             """
             INSERT INTO tenancies (apartment_id, person_id, start_date)
@@ -423,13 +431,13 @@ def end_tenancy(connection: sqlite3.Connection) -> None:
 
     for index, tenant in enumerate(tenants, start=1):
         start = tenant["start_date"] or "unknown"
-        print(f"{index}. {tenant['name']} - {tenant['contact_no']} (started: {start})")
+        print(f"{index}. {tenant['name']} - {tenant['contact_no']} (started {start})")
     try:
         selected = int(input("Choose the tenant to move out: ").strip())
     except ValueError as exc:
         raise ValueError("Enter the number beside the tenant.") from exc
     if not 1 <= selected <= len(tenants):
-        raise ValueError("That selection is out of range.")
+        raise ValueError("That tenant selection is out of range.")
 
     tenant = tenants[selected - 1]
     end_date = validate_date(
@@ -437,8 +445,8 @@ def end_tenancy(connection: sqlite3.Connection) -> None:
         or date.today().isoformat(),
         "Move-out date",
     )
-    if tenant["start_date"] and end_date <= tenant["start_date"]:
-        raise ValueError("Move-out date cannot be before the tenancy start_date.")
+    if tenant["start_date"] and end_date < tenant["start_date"]:
+        raise ValueError("Move-out date cannot be before the tenancy start date.")
     with connection:
         connection.execute(
             "UPDATE tenancies SET end_date = ? WHERE id = ? AND end_date IS NULL",
@@ -451,7 +459,7 @@ def show_apartment(connection: sqlite3.Connection, apartment: sqlite3.Row) -> No
     print(f"\n{apartment['tower']} - {apartment['apartment_no']}")
     owner = connection.execute(
         "SELECT name, contact_no FROM people WHERE id = ?",
-        (apartment['owner_person_id'],),
+        (apartment["owner_person_id"],),
     ).fetchone() if apartment["owner_person_id"] is not None else None
     print(f"Owner: {owner['name']} ({owner['contact_no']})" if owner else "Owner: not recorded")
 
@@ -465,12 +473,12 @@ def show_apartment(connection: sqlite3.Connection, apartment: sqlite3.Row) -> No
         """,
         (apartment["id"],),
     ).fetchall()
-    print("Family Members:")
+    print("Family members:")
     if family:
         for member in family:
-            print(f"   {member['name']} ({member['relation']} {member['contact_no']})")
+            print(f"  - {member['name']} ({member['relation']}; {member['contact_no']})")
     else:
-        print("   None recorded")
+        print("  None recorded")
 
     tenancies = connection.execute(
         """
@@ -484,14 +492,14 @@ def show_apartment(connection: sqlite3.Connection, apartment: sqlite3.Row) -> No
     ).fetchall()
     print("Tenants:")
     if not tenancies:
-        print("   None recorded")
+        print("  None recorded")
     for tenant in tenancies:
         start = tenant["start_date"] or "unknown start"
         if tenant["end_date"] is None:
-            print(f"   - {tenant['name']} ({tenant['contact_no']}; since{start}; current)")
+            print(f"  - {tenant['name']} ({tenant['contact_no']}; since {start}; current)")
         else:
             print(
-                f"   - {tenant['name']} ({tenant['contact_no']}"
+                f"  - {tenant['name']} ({tenant['contact_no']}; "
                 f"{start} to {tenant['end_date']}; former)"
             )
 
@@ -502,7 +510,7 @@ def list_apartments(connection: sqlite3.Connection) -> None:
         "ORDER BY tower_key, apartment_key"
     ).fetchall()
     if not apartments:
-        print("No apartments have been recorded")
+        print("No apartments have been recorded.")
         return
     for apartment in apartments:
         show_apartment(connection, apartment)
@@ -516,26 +524,26 @@ def list_people(connection: sqlite3.Connection) -> None:
         ORDER BY name_key, contact_key
         """
     ).fetchall()
-
     if not people:
-        print("No people have been recorded")
+        print("No people have been recorded.")
         return
-
     for person in people:
         status = person["occupation_status"].replace("_", " ")
         print(
-            f"{person['name']} - {person['contact_no']} - {status}"
+            f"{person['name']} - {person['contact_no']} - {status} - "
             f"{person['work_category']}"
         )
 
 
-def backup_database(connection: sqlite3.Connection, backup_directory: Path) -> Path:
+def backup_database(
+    connection: sqlite3.Connection, backup_directory: Path
+) -> Path:
     backup_directory.mkdir(parents=True, exist_ok=True)
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
     backup_file = backup_directory / f"hst_training_app_{timestamp}.db"
     with open_database(backup_file) as backup_connection:
         connection.backup(backup_connection)
-    print(f"Databse saved to {backup_file}")    
+    print(f"Database backup saved to {backup_file}.")
     return backup_file
 
 
@@ -548,11 +556,12 @@ def main() -> None:
     try:
         imported = initialize_database(DATABASE_FILE, APP_DIRECTORY)
         if imported:
-            print("Imported Existing json records into SQLite. Government IDs were not imported")
+            print("Imported existing JSON records into SQLite. Government ID numbers were not imported.")
         if (APP_DIRECTORY / "persons.json").exists() or (APP_DIRECTORY / "apartments.json").exists():
             print(
-                "Note: Legacy JSON files are unchanged and may still contain plain text"
-                "After confirming the import, Government IDs may securely be removed if no longer required"
+                "Note: legacy JSON files are unchanged and may still contain plaintext "
+                "government IDs. After confirming the import, remove them securely if no "
+                "longer needed."
             )
 
         with open_database(DATABASE_FILE) as connection:
@@ -587,12 +596,12 @@ def main() -> None:
                     elif choice == "8":
                         backup_database(connection, APP_DIRECTORY / "backups")
                     elif choice == "9":
-                        print("Goodbye")
+                        print("Goodbye!")
                         break
                     else:
-                        print("Please choose a number from 1 - 9")
-                except(ValueError, sqlite3.Error) as exc:
-                    print(f"Could not complete the operation: {exc}")
+                        print("Please choose a number from 1 to 9.")
+                except (ValueError, sqlite3.Error) as exc:
+                    print(f"Could not complete that operation: {exc}")
     except (OSError, sqlite3.Error, ValueError) as exc:
         print(f"Could not start the apartment records app: {exc}")
 
