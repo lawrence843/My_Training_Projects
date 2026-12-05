@@ -10,7 +10,7 @@ from typing import Any, Iterator
 
 APP_DIRECTORY = Path(__file__).resolve().parent
 DATABASE_FILE = APP_DIRECTORY / "hst_training.db"
-JOB_STATUS_TYPE: dict[str, str] = {
+JOB_STATUS_TYPES: dict[str, str] = {
     "1": "Working",
     "2": "Not_Working",
     "3": "Retired",
